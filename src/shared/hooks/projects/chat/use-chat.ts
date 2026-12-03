@@ -386,6 +386,7 @@ export const useChat = (project: Project, currentUserId?: string) => {
 		setMessages(prev => [...prev, optimisticMessage])
 
 		try {
+			const dmParticipants = activeChannel.type === 'dm' ? activeChannel.dmParticipants : undefined
 			await sendMessage(
 				{
 					content,
@@ -395,7 +396,8 @@ export const useChat = (project: Project, currentUserId?: string) => {
 					senderAvatar: avatar,
 					replyToMessageId,
 				},
-				project.teamId
+				project.teamId,
+				dmParticipants
 			)
 		} catch (err: unknown) {
 			setMessages(prev => prev.filter(m => m.$id !== optimisticMessage.$id))
