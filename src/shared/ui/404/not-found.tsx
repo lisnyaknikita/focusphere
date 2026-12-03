@@ -9,7 +9,7 @@ import classes from './not-found.module.scss'
 
 const quickLinks = [
 	{ label: 'Dashboard', href: '/' },
-	{ label: 'Planner', href: '/planner' },
+	{ label: 'Calendar', href: '/calendar' },
 	{ label: 'Notes', href: '/notes' },
 ]
 

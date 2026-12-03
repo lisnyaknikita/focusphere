@@ -1,7 +1,7 @@
+import { deleteProjectChannelsAction, revokeProjectTeamPermissionsAction } from '@/app/actions/delete-project-channels'
 import { CreateProjectPayload, Project } from '@/shared/types/project'
 import { ID, Permission, Role } from 'appwrite'
-import { db, teams } from '../appwrite'
-import { deleteChannel, getChannels } from './chat/chat'
+import { account, db, teams } from '../appwrite'
 import { deleteKanbanTask, getKanbanTasks } from './kanban-board-tasks/tasks'
 import { deleteProjectNote, getProjectNotes } from './project-notes/notes'
 
@@ -54,17 +54,16 @@ export const deleteProject = async (projectId: string): Promise<Project> => {
 	try {
 		const project = await getProjectById(projectId)
 
-		const [tasksRes, notes, channelsRes] = await Promise.all([
+		const [tasksRes, notes, { jwt }] = await Promise.all([
 			getKanbanTasks(projectId),
 			getProjectNotes(projectId),
-			getChannels(projectId),
+			account.createJWT(),
 		])
 
 		const taskPromises = tasksRes.rows.map(task => deleteKanbanTask(task.$id))
 		const notePromises = notes.map(note => deleteProjectNote(projectId, note.$id))
-		const channelPromises = channelsRes.rows.map(channel => deleteChannel(channel.$id))
 
-		await Promise.all([...taskPromises, ...notePromises, ...channelPromises])
+		await Promise.all([...taskPromises, ...notePromises, deleteProjectChannelsAction(jwt, projectId)])
 
 		if (project.teamId) {
 			try {
@@ -141,26 +140,13 @@ export const convertToTeamProject = async (projectId: string, ownerId: string, p
 }
 
 export const clearProjectTeamData = async (projectId: string): Promise<void> => {
-	const channelsRes = await getChannels(projectId)
-	const channelPromises = channelsRes.rows.map(channel => deleteChannel(channel.$id))
-	await Promise.all(channelPromises)
+	const { jwt } = await account.createJWT()
+	await deleteProjectChannelsAction(jwt, projectId)
 }
 
-export const revokeTeamPermissionsForProjectData = async (projectId: string, ownerId: string): Promise<void> => {
-	const channelsRes = await getChannels(projectId)
-	const updatePromises = channelsRes.rows.map(channel => {
-		return db.updateRow({
-			databaseId: process.env.NEXT_PUBLIC_DB_ID!,
-			tableId: process.env.NEXT_PUBLIC_TABLE_PROJECT_CHANNELS!,
-			rowId: channel.$id,
-			permissions: [
-				Permission.read(Role.user(ownerId)),
-				Permission.update(Role.user(ownerId)),
-				Permission.delete(Role.user(ownerId)),
-			],
-		})
-	})
-	await Promise.all(updatePromises)
+export const revokeTeamPermissionsForProjectData = async (projectId: string): Promise<void> => {
+	const { jwt } = await account.createJWT()
+	await revokeProjectTeamPermissionsAction(jwt, projectId)
 }
 
 export const convertToSoloProject = async (
@@ -175,7 +161,7 @@ export const convertToSoloProject = async (
 		if (deleteTeamData) {
 			await clearProjectTeamData(projectId)
 		} else {
-			await revokeTeamPermissionsForProjectData(projectId, ownerId)
+			await revokeTeamPermissionsForProjectData(projectId)
 		}
 
 		const response = await db.updateRow({

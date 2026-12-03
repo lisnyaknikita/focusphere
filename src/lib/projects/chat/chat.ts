@@ -1,33 +1,52 @@
-import { db, teams } from '@/lib/appwrite'
+import { createDmChannelAction, sendDmMessageAction } from '@/app/actions/dm-chat'
+import { account, db, teams } from '@/lib/appwrite'
 import { CreateChannelPayload, CreateMessagePayload } from '@/shared/types/chat'
 import { ID, Permission, Query, Role } from 'appwrite'
 
 const CHANNELS_TABLE = process.env.NEXT_PUBLIC_TABLE_PROJECT_CHANNELS!
 const MESSAGES_TABLE = process.env.NEXT_PUBLIC_TABLE_PROJECT_MESSAGES!
-
 export const getTeamMembers = async (teamId: string) => {
 	return await teams.listMemberships(teamId)
 }
+
+const CHANNELS_PAGE_SIZE = 100
 
 export const getChannels = async (projectId: string) => {
 	return db.listRows({
 		databaseId: process.env.NEXT_PUBLIC_DB_ID!,
 		tableId: CHANNELS_TABLE,
-		queries: [Query.equal('projectId', projectId)],
+		queries: [Query.equal('projectId', projectId), Query.limit(CHANNELS_PAGE_SIZE)],
 	})
 }
 
-export const createChannel = async (payload: CreateChannelPayload) => {
+const buildChatPermissions = (authorId: string, teamId?: string, dmParticipants?: string[]) => {
 	const permissions = [
-		Permission.read(Role.user(payload.ownerId)),
-		Permission.update(Role.user(payload.ownerId)),
-		Permission.delete(Role.user(payload.ownerId)),
+		Permission.read(Role.user(authorId)),
+		Permission.update(Role.user(authorId)),
+		Permission.delete(Role.user(authorId)),
 	]
 
-	if (payload.teamId) {
-		permissions.push(Permission.read(Role.team(payload.teamId)))
-		permissions.push(Permission.delete(Role.team(payload.teamId)))
+	if (dmParticipants && dmParticipants.length > 0) {
+		for (const participantId of dmParticipants) {
+			if (participantId !== authorId) {
+				permissions.push(Permission.read(Role.user(participantId)))
+			}
+		}
+	} else if (teamId) {
+		permissions.push(Permission.read(Role.team(teamId)))
+		permissions.push(Permission.delete(Role.team(teamId)))
 	}
+
+	return permissions
+}
+
+export const createChannel = async (payload: CreateChannelPayload) => {
+	if (payload.type === 'dm') {
+		const { jwt } = await account.createJWT()
+		return createDmChannelAction(jwt, payload)
+	}
+
+	const permissions = buildChatPermissions(payload.ownerId, payload.teamId)
 
 	const { ...data } = payload
 
@@ -78,16 +97,13 @@ export const getMessages = async (channelId: string, cursorAfter?: string) => {
 	})
 }
 
-export const sendMessage = async (payload: CreateMessagePayload, teamId?: string) => {
-	const permissions = [
-		Permission.read(Role.any()),
-		Permission.update(Role.user(payload.senderId)),
-		Permission.delete(Role.user(payload.senderId)),
-	]
-
-	if (teamId) {
-		permissions.push(Permission.delete(Role.team(teamId)))
+export const sendMessage = async (payload: CreateMessagePayload, teamId?: string, dmParticipants?: string[]) => {
+	if (dmParticipants && dmParticipants.length > 0) {
+		const { jwt } = await account.createJWT()
+		return sendDmMessageAction(jwt, payload)
 	}
+
+	const permissions = buildChatPermissions(payload.senderId, teamId)
 
 	return db.createRow({
 		databaseId: process.env.NEXT_PUBLIC_DB_ID!,
