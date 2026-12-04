@@ -1,4 +1,5 @@
 import { db } from '@/lib/appwrite'
+import { listAllRows } from '@/lib/appwrite-pagination'
 import { deleteKanbanTask, getKanbanTasks, updateKanbanTask } from '@/lib/projects/kanban-board-tasks/tasks'
 import { KanbanTask } from '@/shared/types/kanban-task'
 import { CreateSprintPayload, Sprint } from '@/shared/types/sprint'
@@ -10,18 +11,20 @@ const SPRINTS_TABLE = process.env.NEXT_PUBLIC_TABLE_SPRINTS!
 export const getSprints = async (projectId: string) => {
 	if (!projectId || !SPRINTS_TABLE) return { rows: [] }
 	try {
-		return await db.listRows({
+		return await listAllRows({
 			databaseId: DB_ID,
 			tableId: SPRINTS_TABLE,
 			queries: [Query.equal('projectId', projectId), Query.orderDesc('$createdAt')],
+			pageSize: 200,
 		})
 	} catch (error) {
 		console.error('Failed to get sprints from Appwrite:', error)
 		try {
-			return await db.listRows({
+			return await listAllRows({
 				databaseId: DB_ID,
 				tableId: SPRINTS_TABLE,
 				queries: [Query.equal('projectId', projectId)],
+				pageSize: 200,
 			})
 		} catch (fallbackErr) {
 			console.error('Fallback getSprints also failed:', fallbackErr)

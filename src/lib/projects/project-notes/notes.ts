@@ -1,4 +1,5 @@
 import { db } from '@/lib/appwrite'
+import { listAllRows } from '@/lib/appwrite-pagination'
 import { CreateProjectNotePayload, ProjectNote, UpdateProjectNotePayload } from '@/shared/types/project-note'
 import { ID, Query } from 'appwrite'
 import { touchProject } from '../projects'
@@ -7,10 +8,11 @@ const DB_ID = process.env.NEXT_PUBLIC_DB_ID!
 const TABLE_ID = process.env.NEXT_PUBLIC_TABLE_PROJECT_NOTES!
 
 export const getProjectNotes = async (projectId: string): Promise<ProjectNote[]> => {
-	const response = await db.listRows({
+	const response = await listAllRows({
 		databaseId: DB_ID,
 		tableId: TABLE_ID,
 		queries: [Query.equal('projectId', projectId), Query.orderDesc('$updatedAt')],
+		pageSize: 200,
 	})
 
 	return response.rows as unknown as ProjectNote[]

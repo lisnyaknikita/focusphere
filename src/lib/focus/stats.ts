@@ -1,6 +1,7 @@
 import { FocusSessionRow } from '@/shared/types/focus-sessions'
 import { ID, Query } from 'appwrite'
 import { db } from '../appwrite'
+import { listAllRows } from '../appwrite-pagination'
 
 const DB_ID = process.env.NEXT_PUBLIC_DB_ID!
 const TABLE_ID = process.env.NEXT_PUBLIC_TABLE_FOCUS_SESSIONS!
@@ -41,7 +42,7 @@ export const getFocusSessionsByDateRange = async (
 	if (!userId || !TABLE_ID) return []
 
 	try {
-		const response = await db.listRows({
+		const response = await listAllRows({
 			databaseId: DB_ID,
 			tableId: TABLE_ID,
 			queries: [
@@ -50,6 +51,7 @@ export const getFocusSessionsByDateRange = async (
 				Query.lessThanEqual('completedAt', endDate.toISOString()),
 				Query.orderAsc('completedAt'),
 			],
+			pageSize: 500,
 		})
 
 		return response.rows as unknown as FocusSessionRow[]
